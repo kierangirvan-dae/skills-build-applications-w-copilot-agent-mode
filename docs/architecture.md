@@ -28,22 +28,32 @@ OctoFit Tracker is a three-tier application for a school fitness program. The st
 
 ## Implementation decisions
 
-Record your plan here before editing code.
-
-- Presentation tier decision:
-- Logic tier decision:
-- Data tier decision:
-- Activity tracking approach:
-- Team management approach:
-- Leaderboard approach:
-- Workout suggestions approach:
+- Presentation tier decision: Use React route-level components for `/activities`, `/teams`, `/leaderboard`, and `/workouts`, with the shared `getJson` API client and Bootstrap for layout. Each capability should expose an accessible loading state (a `role="status"` element), meaningful empty-state text, and `role="alert"` error feedback. Keep fetch and rendering concerns in presentation components rather than duplicating HTTP logic.
+- Logic tier decision: Keep Express routes thin and put validation and capability orchestration in `octofitService.ts`. Routes should translate service results and deliberate 4xx errors into the `/api/*` responses; malformed IDs must be rejected before Mongoose can produce cast errors or 500 responses.
+- Data tier decision: Define Mongoose schemas with required fields and ObjectId references, seed representative and linked fixtures, and make seeding idempotent for known fixtures without deleting unrelated records. MongoDB remains the only persistence tier.
+- Activity tracking approach: Validate `userId` and `teamId` as well-formed ObjectIds, verify that both referenced records exist, and reject invalid input with 4xx responses. Create activities with the submitted user/team references, type, and minutes; compute a positive points value (initially one point per minute) and set `occurredAt` when the record is created.
+- Team management approach: Require a team name and enforce the data contract for mascot and a default empty members array. Accept submitted members, preserve submitted `name` and `mascot` in responses, and return 400 for missing team names.
+- Leaderboard approach: Aggregate activity points by team, total each team's points, sort highest totals first, and assign 1-based ranks in response order. Return entries shaped as `teamName`, `totalPoints`, and `rank`.
+- Workout suggestions approach: Decode the route's email, find the matching user, and derive a focus from that user's fitness goal or recent activity pattern. Select matching seeded workouts and include a reason tied to the goal/activity pattern; return a deliberate 4xx for an unknown user.
 
 ## Test plan
 
-Record the commands you run and what each failure means.
+Run the smallest tier suite before moving to the next tier, then run builds and repeat the contract suites after the implementation is complete.
 
 - Data-tier command: `npm run test:data --prefix octofit-tracker/backend`
+  - Exercises Mongoose required fields/references and idempotent representative seed data.
+  - A failure means the data contract is incomplete (for example, missing schema validation, links, or seed behavior), not an API or React problem.
 - API command: `npm run test:api --prefix octofit-tracker/backend`
+  - Exercises activity/team writes and reads, deliberate invalid-input responses, leaderboard totals/ranking, and workout matching.
+  - A failure means Express routing or `octofitService.ts` behavior diverges from the API contract; malformed-ID failures should be distinguished from Mongoose cast/500 failures.
 - Frontend command: `npm test --prefix octofit-tracker/frontend`
+  - Exercises API-data rendering, route requests, loading, empty, and error states.
+  - A failure means presentation behavior or API URL/data handling does not match the contract; loading/empty/error assertions should be traced to the route-level component.
 - Backend build command: `npm run build --prefix octofit-tracker/backend`
+  - Runs TypeScript checking for the Express/Mongoose implementation.
+  - A failure means a backend type or module issue remains; fix type errors before relying on runtime contract tests.
 - Frontend build command: `npm run build --prefix octofit-tracker/frontend`
+  - Runs frontend TypeScript checking and the Vite production build.
+  - A failure means a React, routing, API-client, or Vite type/build issue remains.
+
+Recorded baseline before implementation: data contracts had 4 failures and 1 pass; API contracts had 4 failures; frontend presentation contracts had 15 failures. The backend and frontend build commands have not been recorded in this plan baseline.
